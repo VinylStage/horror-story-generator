@@ -156,5 +156,5 @@ class TestGenerateSemanticSummary:
             # Verify API was called with correct parameters
             call_args = mock_client.messages.create.call_args
             assert call_args.kwargs["model"] == "claude-test"
-            assert call_args.kwargs["max_tokens"] == 200
+            assert call_args.kwargs["max_tokens"] == 1024
             assert call_args.kwargs["temperature"] == 0.0  # Deterministic

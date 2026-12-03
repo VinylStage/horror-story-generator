@@ -13,6 +13,7 @@ Usage:
 import json
 import logging
 import os
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from http.client import HTTPConnection, HTTPException
@@ -57,7 +58,7 @@ def parse_model_spec(model_spec: Optional[str]) -> ModelInfo:
     """
     if model_spec is None:
         # Default: use Claude from environment
-        default_model = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5-20250929")
+        default_model = os.getenv("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL)
         return ModelInfo(
             provider="anthropic",
             model_name=default_model,
@@ -78,6 +79,92 @@ def parse_model_spec(model_spec: Optional[str]) -> ModelInfo:
         model_name=model_spec,
         full_spec=model_spec
     )
+
+
+# Models that reject non-default sampling params (temperature/top_p/top_k) with HTTP 400:
+# Opus 4.7+, every 5.x family model, Fable, Mythos. Future major versions are assumed to follow.
+_NO_SAMPLING_PATTERN = re.compile(
+    r"^claude-(?:"
+    r"opus-4-[7-9]"
+    r"|(?:opus|sonnet|haiku)-(?:[5-9]|\d{2,})"
+    r"|fable"
+    r"|mythos"
+    r")"
+)
+
+DEFAULT_CLAUDE_MODEL = "claude-opus-5-5"
+
+
+def model_accepts_sampling_params(model: str) -> bool:
+    """Return False for Claude models that reject a non-default ``temperature``."""
+    return not _NO_SAMPLING_PATTERN.match(model or "")
+
+
+def build_claude_message_params(
+    model: str,
+    system_prompt: str,
+    user_prompt: str,
+    max_tokens: int,
+    temperature: Optional[float] = None,
+    effort: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Build Messages API request params shared by the single-call and batch paths.
+
+    ``temperature`` is dropped for models that reject it; ``effort`` maps to
+    ``output_config.effort`` and is omitted when empty (model default applies).
+    """
+    params: Dict[str, Any] = {
+        "model": model,
+        "max_tokens": int(max_tokens),
+        "system": system_prompt,
+        "messages": [{"role": "user", "content": user_prompt}],
+    }
+    if temperature is not None and model_accepts_sampling_params(model):
+        params["temperature"] = float(temperature)
+    if effort:
+        params["output_config"] = {"effort": effort}
+    return params
+
+
+def to_create_kwargs(params: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Convert params into ``client.messages.create`` kwargs.
+
+    The pinned SDK (0.75) has no typed ``output_config`` argument, so it is sent via ``extra_body``.
+    """
+    kwargs = dict(params)
+    output_config = kwargs.pop("output_config", None)
+    if output_config:
+        kwargs["extra_body"] = {"output_config": output_config}
+    return kwargs
+
+
+def extract_message_text(message: Any) -> str:
+    """
+    Concatenate the text blocks of a Messages API response.
+
+    Thinking blocks (always present on Opus 5.5) come before text, so ``content[0]``
+    is not safe. Raises on ``stop_reason == "refusal"`` or when no text is returned.
+    """
+    if getattr(message, "stop_reason", None) == "refusal":
+        details = getattr(message, "stop_details", None)
+        category = getattr(details, "category", None) if details else None
+        raise RuntimeError(f"Claude refused to generate content (category: {category})")
+
+    parts = []
+    for block in getattr(message, "content", None) or []:
+        block_type = getattr(block, "type", None)
+        if isinstance(block_type, str) and block_type != "text":
+            continue
+        text = getattr(block, "text", None)
+        if isinstance(text, str):
+            parts.append(text)
+
+    if not parts:
+        stop_reason = getattr(message, "stop_reason", "unknown")
+        raise RuntimeError(f"Claude returned no text content (stop_reason: {stop_reason})")
+    return "".join(parts)
 
 
 class ModelProvider(ABC):
@@ -133,15 +220,17 @@ class ClaudeProvider(ModelProvider):
         client = anthropic.Anthropic(api_key=config["api_key"])
 
         try:
-            message = client.messages.create(
+            params = build_claude_message_params(
                 model=self.model_name,
-                max_tokens=int(config.get("max_tokens", 8192)),
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                max_tokens=int(config.get("max_tokens", 16000)),
                 temperature=float(config.get("temperature", 0.8)),
-                system=system_prompt,
-                messages=[{"role": "user", "content": user_prompt}]
+                effort=config.get("effort"),
             )
+            message = client.messages.create(**to_create_kwargs(params))
 
-            text = message.content[0].text
+            text = extract_message_text(message)
 
             # Extract usage
             usage = None

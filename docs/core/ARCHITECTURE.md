@@ -422,12 +422,37 @@ alignment_score = matched_dimensions / 5 × 100%
 | Template Loader | `src/story/template_loader.py` | Loads/selects templates |
 | Prompt Builder | `src/story/prompt_builder.py` | Constructs LLM prompts |
 | API Client | `src/story/api_client.py` | Claude API communication |
+| **Batch** | `src/story/batch.py` | Message Batches API bulk generation, cost estimate (Issue #179) |
 | **Canonical Extractor** | `src/story/canonical_extractor.py` | Story CK extraction & alignment scoring |
 | Story Registry | `src/registry/story_registry.py` | Deduplication database |
 | Research Context | `src/infra/research_context/` | Unified research selection & injection |
 | Story Dedup | `src/story/dedup/` | Story-level signature-based deduplication |
 | Research Executor | `src/research/executor/executor.py` | `run_research_pipeline()` for auto-research |
 | **Image Generator** | `src/image/` | Thumbnail generation with multi-provider support (v1.6.1) |
+
+### Claude Request Parameters & Batch Path (Issue #179)
+
+`src/story/model_provider.py` builds every Claude request through `build_claude_message_params()`:
+
+| Rule | Reason |
+|------|--------|
+| `temperature` omitted for Opus 4.7+, all 5.x models, Fable, Mythos (`model_accepts_sampling_params`) | These models return HTTP 400 for non-default sampling params |
+| `output_config.effort` sent only when `CLAUDE_EFFORT` is set (via `extra_body`) | Pinned SDK 0.75 has no typed argument; legacy models reject `effort` |
+| Response text = concatenated `text` blocks (`extract_message_text`) | Thinking blocks precede text on Opus 5.5; `content[0]` is not text |
+| `stop_reason == "refusal"` raises | Refusals return HTTP 200 with no story |
+
+Batch flow (`src/story/batch.py`):
+
+```mermaid
+flowchart LR
+    A["build_story_request x N<br/>(template + research + prompt_builder)"] --> B["messages.batches.create"]
+    B --> C["data/batches/&lt;batch_id&gt;/manifest.json"]
+    B --> D["status / wait"]
+    D --> E["collect: batches.results"]
+    E --> F["data/novel/&lt;batch_id&gt;/story-NNNNN.md + _metadata.json"]
+```
+
+The batch path runs one Claude request per story. Semantic summary, similarity observation, story CK extraction and thumbnail generation are not run. See `docs/technical/CLAUDE_BATCH.md`.
 
 ### Deduplication Control
 
@@ -754,7 +779,7 @@ flowchart TB
 | `ollama:{model}` | Ollama | `ollama:llama3`, `ollama:qwen` |
 | `gemini` | Gemini | `gemini` (uses GOOGLE_AI_MODEL env) |
 | `gemini:{model}` | Gemini | `gemini:gemini-2.5-flash` |
-| `{claude-model}` | Anthropic | `claude-sonnet-4-5-20250929` |
+| `{claude-model}` | Anthropic | `claude-opus-5-5` (default, `CLAUDE_MODEL`) |
 | (none) | Default | Story: Claude, Research: Ollama |
 
 ### Story Model Selection
@@ -777,7 +802,7 @@ POST /tasks
 **Metadata Recording:**
 ```json
 {
-  "model": "claude-sonnet-4-5-20250929",
+  "model": "claude-opus-5-5",
   "provider": "anthropic"
 }
 ```

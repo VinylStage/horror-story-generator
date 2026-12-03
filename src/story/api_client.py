@@ -10,7 +10,15 @@ from typing import Any, Dict, Optional, Union
 
 import anthropic
 
-from .model_provider import get_provider, get_model_info, GenerationResult
+from .model_provider import (
+    get_provider,
+    get_model_info,
+    GenerationResult,
+    build_claude_message_params,
+    to_create_kwargs,
+    extract_message_text,
+    model_accepts_sampling_params,
+)
 
 logger = logging.getLogger("horror_story_generator")
 
@@ -54,23 +62,20 @@ def call_claude_api(
     client = anthropic.Anthropic(api_key=config["api_key"])
 
     try:
-        message = client.messages.create(
+        params = build_claude_message_params(
             model=config["model"],
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
             max_tokens=int(config["max_tokens"]),
             temperature=float(config["temperature"]),
-            system=system_prompt,
-            messages=[
-                {
-                    "role": "user",
-                    "content": user_prompt
-                }
-            ]
+            effort=config.get("effort"),
         )
+        message = client.messages.create(**to_create_kwargs(params))
 
         if not message.content:
             stop_reason = getattr(message, 'stop_reason', 'unknown')
             raise Exception(f"Claude API refused to generate content (stop_reason: {stop_reason})")
-        story_text = message.content[0].text
+        story_text = extract_message_text(message)
 
         # Phase 1: Defensive usage extraction - handle missing usage gracefully
         if hasattr(message, 'usage') and message.usage:
@@ -176,20 +181,20 @@ def generate_semantic_summary(
         client = anthropic.Anthropic(api_key=config["api_key"])
 
         # Use a fast, cheap call for summarization
-        message = client.messages.create(
+        # temperature=0.0 for consistency; dropped automatically for models that reject it.
+        # 1024 leaves room for thinking on models where it cannot be disabled (e.g. Opus 5.5).
+        params = build_claude_message_params(
             model=config["model"],
-            max_tokens=200,
-            temperature=0.0,  # Deterministic for consistency
-            system="You are a story summarizer. Generate a 1-3 sentence summary focusing on: setting, protagonist situation, type of horror, and ending pattern. Be concise and factual.",
-            messages=[
-                {
-                    "role": "user",
-                    "content": f"Summarize this horror story in 1-3 sentences (Korean):\n\nTitle: {title}\n\n{story_text[:2000]}"  # Limit input
-                }
-            ]
+            system_prompt="You are a story summarizer. Generate a 1-3 sentence summary focusing on: setting, protagonist situation, type of horror, and ending pattern. Be concise and factual.",
+            user_prompt=f"Summarize this horror story in 1-3 sentences (Korean):\n\nTitle: {title}\n\n{story_text[:2000]}",  # Limit input
+            max_tokens=1024,
+            temperature=0.0,
+            # effort is rejected by legacy models (e.g. Sonnet 4.5); only send it to current ones.
+            effort=None if model_accepts_sampling_params(config["model"]) else "low",
         )
+        message = client.messages.create(**to_create_kwargs(params))
 
-        summary = message.content[0].text.strip()
+        summary = extract_message_text(message).strip()
         logger.info(f"의미적 요약 생성 완료: {summary[:100]}...")
         return summary
 

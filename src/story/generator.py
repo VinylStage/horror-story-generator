@@ -19,7 +19,7 @@ from dotenv import load_dotenv
 from src.infra.logging_config import setup_logging, DailyRotatingFileHandler
 from src.infra.data_paths import get_novel_output_dir  # v1.3.1: Centralized paths
 from .api_client import call_claude_api, call_llm_api, generate_semantic_summary
-from .model_provider import get_model_info
+from .model_provider import get_model_info, DEFAULT_CLAUDE_MODEL
 from src.dedup.similarity import (
     GenerationRecord, observe_similarity, add_to_generation_memory,
     load_past_stories_into_memory, get_similarity_signal, should_accept_story
@@ -113,7 +113,7 @@ def load_environment() -> Dict[str, Union[str, int, float]]:
     Example:
         >>> config = load_environment()
         >>> print(config['model'])
-        'claude-sonnet-4-5-20250929'
+        'claude-opus-5-5'
     """
     global logger
     load_dotenv()
@@ -135,8 +135,9 @@ def load_environment() -> Dict[str, Union[str, int, float]]:
 
     config = {
         "api_key": api_key,
-        "model": os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5-20250929"),
-        "max_tokens": int(os.getenv("MAX_TOKENS", "8192")),
+        "model": os.getenv("CLAUDE_MODEL", DEFAULT_CLAUDE_MODEL),
+        "max_tokens": int(os.getenv("MAX_TOKENS", "16000")),
+        "effort": os.getenv("CLAUDE_EFFORT") or None,
         "temperature": float(os.getenv("TEMPERATURE", "0.8")),
         "output_dir": output_dir,
         "log_level": log_level
