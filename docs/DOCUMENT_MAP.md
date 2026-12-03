@@ -56,6 +56,7 @@ docs/
 | [BACKUP_RESTORE_GUIDE.md](technical/BACKUP_RESTORE_GUIDE.md) | 통합 백업/복구 CLI 가이드 |
 | [SYNC_WEBHOOK_DESIGN.md](technical/SYNC_WEBHOOK_DESIGN.md) | 동기 웹훅 설계 문서 |
 | [THUMBNAIL_GENERATION.md](technical/THUMBNAIL_GENERATION.md) | 썸네일 이미지 자동 생성 가이드 |
+| [CLAUDE_BATCH.md](technical/CLAUDE_BATCH.md) | Claude Batch API 대량 생성 / 비용 측정 (Issue #179) |
 | [STORY_SEMANTIC_DEDUP.md](technical/STORY_SEMANTIC_DEDUP.md) | 스토리 의미 중복 제거 |
 | [RESEARCH_DEDUP_SETUP.md](technical/RESEARCH_DEDUP_SETUP.md) | 연구 중복 제거 설정 |
 | [canonical_enum.md](technical/canonical_enum.md) | Canonical 열거형 정의 |

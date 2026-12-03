@@ -40,9 +40,10 @@ poetry install
 
 ```env
 ANTHROPIC_API_KEY=your_key_here
-CLAUDE_MODEL=claude-sonnet-4-5-20250929
+CLAUDE_MODEL=claude-opus-5-5
+CLAUDE_EFFORT=
 OUTPUT_DIR=data/novel/
-MAX_TOKENS=8192
+MAX_TOKENS=16000
 TEMPERATURE=0.8
 
 # 연구 카드 자동 주입 설정 (선택)
@@ -95,6 +96,22 @@ curl -X POST http://localhost:8000/tasks \
   -H "Content-Type: application/json" \
   -d '[{"type": "story", "params": {"topic": "Korean apartment horror"}, "priority": 10}]'
 ```
+
+### Claude Batch API 대량 생성 (v2.1+)
+
+```bash
+# 1. 샘플 2편을 실제 생성해 편당 토큰/비용 측정, 500편 배치 비용 예측
+poetry run python -m src.story.batch estimate --samples 2 --count 500 --budget 100
+
+# 2. 배치 제출 (Batch API, 50% 가격). --dry-run 은 API 호출 없이 요청 파일만 생성
+poetry run python -m src.story.batch submit --count 500
+
+# 3. 상태 확인 / 결과 수집 (data/novel/<batch_id>/story-00001.md ...)
+poetry run python -m src.story.batch status <batch_id>
+poetry run python -m src.story.batch collect <batch_id> --wait
+```
+
+자세한 설정과 비용 계산 방식은 [docs/technical/CLAUDE_BATCH.md](docs/technical/CLAUDE_BATCH.md) 참고.
 
 ### 연구 카드 생성
 
@@ -336,6 +353,7 @@ hybrid_score = (canonical_score × 0.3) + (semantic_score × 0.7)
 | [docs/core/README.md](docs/core/README.md) | 상세 기술 문서 |
 | [docs/core/ARCHITECTURE.md](docs/core/ARCHITECTURE.md) | 시스템 아키텍처 |
 | [docs/core/API.md](docs/core/API.md) | API 레퍼런스 |
+| [docs/technical/CLAUDE_BATCH.md](docs/technical/CLAUDE_BATCH.md) | Claude Batch API 대량 생성 / 비용 측정 |
 | [docs/technical/BACKUP_RESTORE_GUIDE.md](docs/technical/BACKUP_RESTORE_GUIDE.md) | 통합 백업/복구 가이드 |
 | [docs/technical/runbook_24h_test.md](docs/technical/runbook_24h_test.md) | 24시간 테스트 절차 |
 

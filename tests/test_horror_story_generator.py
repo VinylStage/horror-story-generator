@@ -363,8 +363,8 @@ class TestLoadEnvironment:
         config = load_environment()
 
         assert config["api_key"] == "test-key"
-        assert config["model"] == "claude-sonnet-4-5-20250929"  # default
-        assert config["max_tokens"] == 8192  # default
+        assert config["model"] == "claude-opus-5-5"  # default
+        assert config["max_tokens"] == 16000  # default
         assert config["temperature"] == 0.8  # default
         assert config["log_level"] == "INFO"  # default
         assert "output_dir" in config

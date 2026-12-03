@@ -66,7 +66,7 @@ class TestParseModelSpec:
         monkeypatch.delenv("CLAUDE_MODEL", raising=False)
         info = parse_model_spec(None)
         assert info.provider == "anthropic"
-        assert info.model_name == DEFAULT_CLAUDE_MODEL
+        assert info.model_name == "claude-opus-5-5"
 
     def test_parse_ollama_spec(self):
         """Test parsing ollama model spec."""

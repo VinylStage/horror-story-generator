@@ -34,6 +34,7 @@ Horror Story Generator는 세 가지 주요 파이프라인으로 구성된 콘�
 | Story CLI | `main.py` | 스토리 생성 CLI |
 | Research CLI | `src/research/executor/cli.py` | 리서치 카드 생성 CLI |
 | Trigger API | `src/api/main.py` | FastAPI 서버 |
+| Batch CLI | `src/story/batch.py` | Claude Message Batches 대량 생성 / 비용 측정 (`python -m src.story.batch`) |
 
 ### 2.2 Core Modules
 
@@ -76,6 +77,7 @@ src/
 └── story/                         # 스토리 생성기
     ├── generator.py              # 메인 생성 로직
     ├── api_client.py             # Claude API 클라이언트
+    ├── batch.py                  # Claude Batch API 경로 (estimate/submit/status/collect)
     ├── prompt_builder.py         # 프롬프트 빌더
     ├── template_loader.py        # 템플릿 로더
     ├── model_provider.py         # Ollama/Claude 추상화
@@ -91,7 +93,10 @@ src/
 ```
 data/
 ├── novel/                         # 스토리 출력 (v1.3.1+)
-│   └── YYYY/MM/                   # 날짜 기반 하위 디렉토리
+│   ├── YYYY/MM/                   # 날짜 기반 하위 디렉토리
+│   ├── <batch_id>/                # Batch API 결과 (story-NNNNN.md + _metadata.json)
+│   └── estimate-<ts>/             # estimate 샘플 결과
+├── batches/                       # BATCH_DIR: <batch_id>/manifest.json, dry-run-<ts>/requests.jsonl
 ├── research/
 │   ├── 2026/01/                   # RC-*.json (레거시 + 현재)
 │   ├── cards/                     # (미사용, 문서에만 존재)

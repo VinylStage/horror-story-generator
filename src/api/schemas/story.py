@@ -28,8 +28,8 @@ class StoryGenerateRequest(BaseModel):
     )
     model: Optional[str] = Field(
         default=None,
-        description="Story model. Options: null (Claude Sonnet default), 'claude-sonnet-4-5-20250929', 'claude-opus-4-5-20251101', 'ollama:qwen3:30b' (local Ollama)",
-        json_schema_extra={"examples": [None, "claude-sonnet-4-5-20250929", "ollama:qwen3:30b"]}
+        description="Story model. Options: null (CLAUDE_MODEL env, default 'claude-opus-5-5'), 'claude-opus-5-5', 'claude-sonnet-5-5', 'ollama:qwen3:30b' (local Ollama)",
+        json_schema_extra={"examples": [None, "claude-opus-5-5", "ollama:qwen3:30b"]}
     )
     research_model: Optional[str] = Field(
         default=None,
